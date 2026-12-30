@@ -47,6 +47,19 @@ object Elm327Protocol {
         }
     }
 
+    /** Positive response to OBD service 04 is 0x44; negative response is 7F 04 NRC. */
+    fun isClearCodesAccepted(response: String): Boolean {
+        val hex = compactHex(response)
+        if (hex.startsWith("7F04")) return false
+        return hex == "44" || hex.startsWith("44")
+    }
+
+    fun negativeResponseCode(response: String, service: Int): Int? {
+        val hex = compactHex(response)
+        if (hex.length < 6 || hex.substring(0, 4) != "7F" + service.toString(16).uppercase().padStart(2, '0')) return null
+        return hex.substring(4, 6).toIntOrNull(16)
+    }
+
     fun decodeTroubleCodes(response: String): List<String> {
         val hex = compactHex(response)
         if (!hex.startsWith("43") || hex.length < 4 || hex.length % 4 != 2) return emptyList()
