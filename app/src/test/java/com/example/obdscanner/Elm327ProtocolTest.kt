@@ -17,7 +17,7 @@ class Elm327ProtocolTest {
         val supported = Elm327Protocol.supportedPids("41 00 BE 3E B8 13")
         assertTrue(1 in supported)
         assertTrue(3 in supported)
-        assertTrue(8 in supported)
+        assertTrue(4 in supported)
     }
 
     @Test
