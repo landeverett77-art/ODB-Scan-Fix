@@ -1,0 +1,64 @@
+package com.example.obdscanner
+
+/** Pure ELM327/SAE J1979 response decoding; independent of Android and transport. */
+object Elm327Protocol {
+    data class PidValue(val value: Double, val unit: String)
+
+    fun compactHex(response: String, command: String? = null): String {
+        val expected = command?.filter { it.isLetterOrDigit() }?.uppercase()
+        return response.lineSequence()
+            .map { it.trim().uppercase() }
+            .filter { it.isNotEmpty() }
+            .filterNot { it.startsWith("SEARCHING") || it.startsWith("BUS INIT") }
+            .filterNot { expected != null && it.filter(Char::isLetterOrDigit) == expected }
+            .filterNot { line -> listOf("NO DATA", "UNABLE TO CONNECT", "CAN ERROR", "BUS ERROR", "STOPPED", "?").any { line.startsWith(it) } }
+            .joinToString("") { line -> line.filter { it in '0'..'9' || it in 'A'..'F' } }
+    }
+
+    fun decodePid(response: String, pid: Int): PidValue? {
+        val hex = compactHex(response)
+        if (hex.length < 6 || hex.length % 2 != 0) return null
+        val bytes = hex.chunked(2).mapNotNull { it.toIntOrNull(16) }
+        if (bytes.size < 3 || bytes[0] != 0x41 || bytes[1] != pid) return null
+        val a = bytes[2]
+        val b = bytes.getOrNull(3) ?: 0
+        return when (pid) {
+            0x04 -> PidValue(a * 100.0 / 255.0, "%")
+            0x05 -> PidValue((a - 40).toDouble(), "°C")
+            0x0C -> if (bytes.size >= 4) PidValue(((a shl 8) or b) / 4.0, "RPM") else null
+            0x0D -> PidValue(a.toDouble(), "km/h")
+            0x11 -> PidValue(a * 100.0 / 255.0, "%")
+            0x42 -> if (bytes.size >= 4) PidValue(((a shl 8) or b) / 1000.0, "V") else null
+            else -> null
+        }
+    }
+
+    fun supportedPids(response: String): Set<Int> {
+        val hex = compactHex(response)
+        if (!hex.startsWith("4100") || hex.length < 12 || hex.length % 2 != 0) return emptySet()
+        val bytes = hex.chunked(2).drop(2).take(4).mapNotNull { it.toIntOrNull(16) }
+        if (bytes.size != 4) return emptySet()
+        return buildSet {
+            bytes.forEachIndexed { byteIndex, value ->
+                for (bit in 0..7) {
+                    if (value and (1 shl (7 - bit)) != 0) add(byteIndex * 8 + bit + 1)
+                }
+            }
+        }
+    }
+
+    fun decodeTroubleCodes(response: String): List<String> {
+        val hex = compactHex(response)
+        if (!hex.startsWith("43") || hex.length < 4 || hex.length % 4 != 2) return emptyList()
+        val type = charArrayOf('P', 'C', 'B', 'U')
+        return hex.drop(2).chunked(4).filter { it.length == 4 }.mapNotNull { pair ->
+            val first = pair.substring(0, 2).toIntOrNull(16) ?: return@mapNotNull null
+            val second = pair.substring(2, 4).toIntOrNull(16) ?: return@mapNotNull null
+            if (first == 0 && second == 0) return@mapNotNull null
+            "${type[(first shr 6) and 0x03]}${(first shr 4) and 0x03}${first and 0x0F in 0..15}".let {
+                // The final two DTC digits are hexadecimal nibbles, not decimal values.
+                "${type[(first shr 6) and 0x03]}${(first shr 4) and 0x03}${(first and 0x0F).toString(16).uppercase()}${second.toString(16).uppercase().padStart(2, '0')}"
+            }
+        }
+    }
+}
