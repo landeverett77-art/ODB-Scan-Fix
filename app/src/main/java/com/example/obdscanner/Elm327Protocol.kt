@@ -65,6 +65,34 @@ object Elm327Protocol {
         }
     }
 
+    fun decodeVin(response: String): String? {
+        val hex = compactHex(response)
+        if (!hex.startsWith("4902") || hex.length < 40 || hex.length % 2 != 0) return null
+        val bytes = hex.chunked(2).drop(3).mapNotNull { it.toIntOrNull(16) }
+        val vin = bytes.mapNotNull { value ->
+            value.toChar().takeIf { it in '0'..'9' || it in 'A'..'Z' }
+        }.joinToString("").take(17)
+        return vin.takeIf { it.length == 17 }
+    }
+
+    data class Readiness(
+        val milOn: Boolean,
+        val storedDtcCount: Int,
+        val rawMonitorBytes: List<Int>
+    )
+
+    fun decodeReadiness(response: String): Readiness? {
+        val hex = compactHex(response)
+        if (!hex.startsWith("4101") || hex.length < 12 || hex.length % 2 != 0) return null
+        val bytes = hex.chunked(2).drop(2).take(4).mapNotNull { it.toIntOrNull(16) }
+        if (bytes.size != 4) return null
+        return Readiness(
+            milOn = bytes[0] and 0x80 != 0,
+            storedDtcCount = bytes[0] and 0x7F,
+            rawMonitorBytes = bytes.drop(1)
+        )
+    }
+
     /** Positive response to OBD service 04 is 0x44; negative response is 7F 04 NRC. */
     fun isClearCodesAccepted(response: String): Boolean {
         val hex = compactHex(response)
