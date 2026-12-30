@@ -20,18 +20,38 @@ class UsbElm327Transport private constructor(
     private val connection: android.hardware.usb.UsbDeviceConnection
 ) : Closeable {
     private val closed = AtomicBoolean(false)
+    private val incoming = java.util.concurrent.ArrayBlockingQueue<Byte>(8192)
+    @Volatile private var readFailure: IOException? = null
+
+    init {
+        Thread({
+            val buffer = ByteArray(256)
+            while (!closed.get()) {
+                try {
+                    val count = port.read(buffer, 100)
+                    if (count > 0) {
+                        for (index in 0 until count) {
+                            if (!incoming.offer(buffer[index])) {
+                                readFailure = IOException("USB serial receive buffer overflow.")
+                                break
+                            }
+                        }
+                    }
+                } catch (error: Exception) {
+                    if (!closed.get()) readFailure = IOException("USB serial read failed: ${error.message}", error)
+                    break
+                }
+            }
+        }, "obd-usb-serial-reader").apply { isDaemon = true; start() }
+    }
 
     val input: InputStream = object : InputStream() {
-        private val one = ByteArray(1)
-        override fun available(): Int = if (closed.get()) 0 else 1
+        override fun available(): Int = incoming.size + if (readFailure != null) 1 else 0
         override fun read(): Int {
-            if (closed.get()) return -1
-            return try {
-                val count = port.read(one, READ_TIMEOUT_MS)
-                if (count <= 0) 0 else one[0].toInt() and 0xff
-            } catch (error: Exception) {
-                if (closed.get()) -1 else throw IOException("USB serial read failed: ${error.message}", error)
-            }
+            val value = incoming.poll()
+            if (value != null) return value.toInt() and 0xff
+            readFailure?.let { throw it }
+            return if (closed.get()) -1 else 0
         }
         override fun close() = this@UsbElm327Transport.close()
     }
