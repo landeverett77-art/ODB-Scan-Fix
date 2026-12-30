@@ -54,7 +54,7 @@ class Elm327ProtocolTest {
         assertTrue(readiness.milOn)
         assertEquals(1, readiness.storedDtcCount)
         val vin = Elm327Protocol.decodeVin(
-            "49 02 01 31 48 47 43 4D 38 32\\n49 02 02 36 33 33 41 30 30 34\\n49 02 03 33 35 32"
+            "49 02 01 31 48 47 43 4D 38 32\n49 02 02 36 33 33 41 30 30 34\n49 02 03 33 35 32"
         )
         assertEquals("1HGCM82633A004352", vin)
     }
