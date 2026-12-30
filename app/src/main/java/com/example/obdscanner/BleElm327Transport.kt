@@ -129,6 +129,9 @@ class BleElm327Transport private constructor(
         private val NUS_RX = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e")
         private val HM10_SERVICE = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")
         private val HM10_UART = UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb")
+        private val FFF0_SERVICE = UUID.fromString("0000fff0-0000-1000-8000-00805f9b34fb")
+        private val FFF1_TX = UUID.fromString("0000fff1-0000-1000-8000-00805f9b34fb")
+        private val FFF2_RX = UUID.fromString("0000fff2-0000-1000-8000-00805f9b34fb")
         private val CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
         @SuppressLint("MissingPermission")
@@ -175,8 +178,14 @@ class BleElm327Transport private constructor(
                     }
                     val nus = g.getService(NUS_SERVICE)
                     val hm = g.getService(HM10_SERVICE)
-                    val txChar = nus?.getCharacteristic(NUS_TX) ?: hm?.getCharacteristic(HM10_UART)
-                    val rxChar = nus?.getCharacteristic(NUS_RX) ?: hm?.getCharacteristic(HM10_UART)
+                    val fff0 = g.getService(FFF0_SERVICE)
+                    val txChar = nus?.getCharacteristic(NUS_TX)
+                        ?: hm?.getCharacteristic(HM10_UART)
+                        ?: fff0?.getCharacteristic(FFF1_TX)
+                    val rxChar = nus?.getCharacteristic(NUS_RX)
+                        ?: hm?.getCharacteristic(HM10_UART)
+                        ?: fff0?.getCharacteristic(FFF2_RX)
+                        ?: fff0?.getCharacteristic(FFF1_TX)
                     if (txChar == null || rxChar == null) {
                         failure.set("Incompatible BLE adapter: no Nordic UART or HM-10 UART service.")
                         ready.countDown()
@@ -224,7 +233,11 @@ class BleElm327Transport private constructor(
                         return
                     }
                     val txChar = descriptor.characteristic.service.getCharacteristic(
-                        if (descriptor.characteristic.service.uuid == NUS_SERVICE) NUS_TX else HM10_UART
+                        when (descriptor.characteristic.service.uuid) {
+                            NUS_SERVICE -> NUS_TX
+                            FFF0_SERVICE -> FFF1_TX
+                            else -> HM10_UART
+                        }
                     ) ?: descriptor.characteristic
                     val transport = BleElm327Transport(g, txChar, descriptor.characteristic, 20)
                     result.set(transport)
