@@ -36,6 +36,14 @@ The Android foundation now includes a Classic Bluetooth RFCOMM/SPP ELM327 sessio
 - Reads supported engine RPM, road speed, coolant temperature and throttle position, plus adapter supply voltage and Mode 03 diagnostic trouble codes.
 - Decodes standard PID scaling and DTC nibbles in a pure Kotlin protocol component with unit tests.
 - Runs connection and command I/O off the main thread, serializes commands, applies response-size and timeout limits, and closes streams/socket on initialization failure.
-- Read-only scope: no Mode 04 DTC clearing, ECU coding, actuator tests, or control commands.
+- Includes explicitly confirmed SAE J1979 Mode 04 stored-DTC clearing, guarded by a live engine-RPM check (engine stopped), a pre-clear DTC read, positive ECU acknowledgement, and a post-clear DTC verification. Clearing can erase freeze-frame evidence and reset emissions-readiness monitors.
+- Provides an enum-based allowlist of read-only ECU diagnostic requests (readiness, fuel status, load, coolant, RPM, speed, throttle, module voltage, supported PIDs, and stored DTCs). There is no arbitrary raw command entry, ECU coding, actuator test, immobilizer operation, or vehicle-control command.
 
 Transport scope is explicit: this implementation supports paired **Classic Bluetooth SPP** ELM327 adapters. BLE-only ELM327 adapters and USB serial adapters are not yet connected to this diagnostic session; an attached USB device is not treated as a working adapter. Vehicle/ECU support varies by make, model, year, and protocol, and unsupported PIDs are reported rather than fabricated.
+
+
+## Clearing codes and ECU diagnostic commands
+
+Mode 04 is implemented as a separate, explicit operation. The caller must obtain a clear confirmation from the user and the session independently verifies a valid RPM response at or below 50 RPM before transmitting the clear request. It reads stored DTCs first, requires a positive Mode 04 ECU response, and reads Mode 03 again to report remaining codes. If RPM cannot be verified or the engine is running, the clear request is refused. Clearing can erase freeze-frame evidence and reset emissions readiness monitors; it does not repair the underlying fault.
+
+The diagnostic command API is an enum allowlist of standard read-only SAE J1979 requests. No caller-supplied raw command string is accepted. Active tests, actuator control, ECU coding, immobilizer operations and safety-critical vehicle controls are intentionally not included.
