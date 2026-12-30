@@ -251,7 +251,13 @@ class Elm327Session(context: Context) : AutoCloseable {
     fun executeDiagnostic(command: DiagnosticCommand): CommandResult {
         checkWorkerThread()
         ensureConnected()
-        val response = exchange(command.request, if (command.request == "03") 5_000 else 3_000)
+        val timeout = when {
+            command.request in setOf("03", "07", "0A") -> 5_000L
+            command.request.startsWith("02") || command.request.startsWith("09") -> 5_000L
+            command.request.startsWith("06") -> 4_000L
+            else -> 3_000L
+        }
+        val response = exchange(command.request, timeout)
         if (response.isBlank() || response.contains("NO DATA", ignoreCase = true)) {
             throw IOException("ECU returned no data for ${command.description}.")
         }
