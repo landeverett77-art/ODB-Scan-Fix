@@ -22,8 +22,6 @@ object Elm327Protocol {
         if (bytes.size < 3 || bytes[0] != 0x41 || bytes[1] != pid) return null
         val a = bytes[2]
         val b = bytes.getOrNull(3) ?: 0
-        val c = bytes.getOrNull(4) ?: 0
-        val d = bytes.getOrNull(5) ?: 0
         val word = (a shl 8) or b
         return when (pid) {
             0x04, 0x11, 0x2F -> PidValue(a * 100.0 / 255.0, "%")
