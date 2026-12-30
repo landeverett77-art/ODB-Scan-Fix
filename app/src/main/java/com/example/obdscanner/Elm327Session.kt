@@ -96,12 +96,25 @@ class Elm327Session(context: Context) : AutoCloseable {
             throw IOException("Pair the ELM327 adapter in Android Bluetooth Settings first.")
         }
 
-        val candidate = device.createRfcommSocketToServiceRecord(SPP_UUID)
         try {
-            candidate.connect()
-            socket = candidate
-            input = candidate.inputStream
-            output = candidate.outputStream
+            val secure = device.createRfcommSocketToServiceRecord(SPP_UUID)
+            val active = try {
+                secure.connect()
+                secure
+            } catch (secureFailure: Exception) {
+                runCatching { secure.close() }
+                val insecure = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
+                try {
+                    insecure.connect()
+                    insecure
+                } catch (insecureFailure: Exception) {
+                    runCatching { insecure.close() }
+                    throw IOException("Secure and insecure Bluetooth SPP connection attempts failed.", insecureFailure)
+                }
+            }
+            socket = active
+            input = active.inputStream
+            output = active.outputStream
             transportConnected = true
             initializeAdapter()
         } catch (failure: Exception) {
@@ -317,6 +330,15 @@ class Elm327Session(context: Context) : AutoCloseable {
         if (rpm > 50.0) {
             throw IOException("Engine speed is ${rpm.toInt()} RPM. Stop the engine and retry with ignition on; no clear command was sent.")
         }
+        if (0x0D !in supported) {
+            throw IOException("Cannot verify vehicle stationary state: ECU does not report vehicle speed PID 0D. Clear operation refused.")
+        }
+        val speedResponse = exchange("010D")
+        val speed = Elm327Protocol.decodePid(speedResponse, 0x0D)?.value
+            ?: throw IOException("Cannot verify vehicle stationary state from a valid speed response. Clear operation refused.")
+        if (speed > 0.5) {
+            throw IOException("Vehicle speed is ${speed.toInt()} km/h. Stop safely before clearing codes; no clear command was sent.")
+        }
 
         val before = exchange("03", 5_000)
         if (!before.trim().uppercase(Locale.ROOT).startsWith("43")) {
@@ -369,7 +391,7 @@ class Elm327Session(context: Context) : AutoCloseable {
         while (android.os.SystemClock.elapsedRealtime() < deadline && !promptSeen) {
             if (source.available() > 0) {
                 val value = source.read()
-                if (value < 0) throw IOException("Bluetooth stream closed by adapter.")
+                if (value < 0) throw IOException("ELM327 transport stream closed.")
                 val char = value.toChar()
                 if (char == '>') promptSeen = true
                 else if (response.length < MAX_RESPONSE_CHARS) response.append(char)
@@ -407,7 +429,7 @@ class Elm327Session(context: Context) : AutoCloseable {
 
     private fun checkWorkerThread() {
         check(Looper.myLooper() != Looper.getMainLooper()) {
-            "Bluetooth connection and OBD commands must run off the Android main thread."
+            "ELM327 transport I/O must run off the Android main thread."
         }
     }
 
