@@ -29,14 +29,16 @@ object Elm327Protocol {
             0x04, 0x11, 0x2F -> PidValue(a * 100.0 / 255.0, "%")
             0x05, 0x0F, 0x46 -> PidValue((a - 40).toDouble(), "°C")
             0x06, 0x07, 0x08, 0x09 -> PidValue((a - 128) * 100.0 / 128.0, "%")
-            0x0A, 0x0B -> PidValue(a.toDouble(), "kPa")
+            0x0A -> PidValue(a * 3.0, "kPa")
+            0x0B -> PidValue(a.toDouble(), "kPa")
             0x0C -> if (bytes.size >= 4) PidValue(word / 4.0, "RPM") else null
             0x0D -> PidValue(a.toDouble(), "km/h")
             0x0E -> PidValue(a / 2.0 - 64.0, "°")
             0x10 -> if (bytes.size >= 4) PidValue(word / 100.0, "g/s") else null
             0x1F -> if (bytes.size >= 4) PidValue(word.toDouble(), "s") else null
             0x21 -> if (bytes.size >= 4) PidValue(word.toDouble(), "km") else null
-            0x22, 0x23 -> if (bytes.size >= 4) PidValue(word / 200.0, "kPa") else null
+            0x22 -> if (bytes.size >= 4) PidValue(word * 0.079, "kPa") else null
+            0x23 -> if (bytes.size >= 4) PidValue(word * 10.0, "kPa") else null
             0x2C -> PidValue(a * 100.0 / 255.0, "%")
             0x42 -> if (bytes.size >= 4) PidValue(word / 1000.0, "V") else null
             0x43 -> if (bytes.size >= 4) PidValue(word * 100.0 / 65535.0, "%") else null
@@ -44,7 +46,6 @@ object Elm327Protocol {
             0x45 -> PidValue(a * 100.0 / 255.0, "%")
             0x5C -> PidValue((a - 40).toDouble(), "°C")
             0x5E -> if (bytes.size >= 4) PidValue(word * 0.05, "L/h") else null
-            0x5F -> PidValue(a.toDouble(), "%")
             else -> null
         }
     }
@@ -77,9 +78,10 @@ object Elm327Protocol {
         return hex.substring(4, 6).toIntOrNull(16)
     }
 
-    fun decodeTroubleCodes(response: String): List<String> {
+    fun decodeTroubleCodes(response: String, positiveService: Int = 0x43): List<String> {
         val hex = compactHex(response)
-        if (!hex.startsWith("43") || hex.length < 4 || hex.length % 4 != 2) return emptyList()
+        val prefix = positiveService.toString(16).uppercase().padStart(2, '0')
+        if (!hex.startsWith(prefix) || hex.length < 4 || hex.length % 4 != 2) return emptyList()
         val type = charArrayOf('P', 'C', 'B', 'U')
         return hex.drop(2).chunked(4).filter { it.length == 4 }.mapNotNull { pair ->
             val first = pair.substring(0, 2).toIntOrNull(16) ?: return@mapNotNull null
