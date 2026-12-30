@@ -49,6 +49,17 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun decodesReadinessAndSegmentedVin() {
+        val readiness = Elm327Protocol.decodeReadiness("41 01 81 07 65 00")!!
+        assertTrue(readiness.milOn)
+        assertEquals(1, readiness.storedDtcCount)
+        val vin = Elm327Protocol.decodeVin(
+            "49 02 01 31 48 47 43 4D 38 32\\n49 02 02 36 33 33 41 30 30 34\\n49 02 03 33 35 32"
+        )
+        assertEquals("1HGCM82633A004352", vin)
+    }
+
+    @Test
     fun validatesMode04PositiveAndNegativeResponses() {
         assertTrue(Elm327Protocol.isClearCodesAccepted("44"))
         assertTrue(!Elm327Protocol.isClearCodesAccepted("7F 04 12"))
