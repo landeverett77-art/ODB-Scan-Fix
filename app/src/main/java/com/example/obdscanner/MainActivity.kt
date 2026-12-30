@@ -245,9 +245,10 @@ class MainActivity : Activity() {
             var transport: BleElm327Transport? = null
             try {
                 session?.close()
-                transport = BleElm327Transport.connect(this, address)
+                val opened = BleElm327Transport.connect(this, address)
+                transport = opened
                 val next = Elm327Session(this)
-                next.connectWithStreams(transport.input, transport.output) { transport.close() }
+                next.connectWithStreams(opened.input, opened.output) { opened.close() }
                 session = next
                 setStatus("CONNECTED • BLE UART and ECU protocol verified.")
                 val test = next.runFullParameterTest()
@@ -313,9 +314,10 @@ class MainActivity : Activity() {
                 var transport: UsbElm327Transport? = null
                 try {
                     setStatus("CONNECTING • USB serial ELM327 at $baud baud…")
-                    transport = UsbElm327Transport.open(this, deviceId, baud)
+                    val opened = UsbElm327Transport.open(this, deviceId, baud)
+                    transport = opened
                     val next = Elm327Session(this)
-                    next.connectWithStreams(transport.input, transport.output) { transport.close() }
+                    next.connectWithStreams(opened.input, opened.output) { opened.close() }
                     session = next
                     setStatus("CONNECTED • USB serial and ECU protocol verified at $baud baud.")
                     val test = next.runFullParameterTest()
