@@ -37,7 +37,11 @@ class Elm327Session(context: Context) : AutoCloseable {
         PERMANENT_TROUBLE_CODES("0A", "Permanent diagnostic trouble codes"),
         VEHICLE_IDENTIFICATION_NUMBER("0902", "Vehicle identification number"),
         CALIBRATION_IDENTIFICATION("0904", "Calibration identification"),
-        ON_BOARD_MONITOR_RESULTS("0600", "On-board monitor test support")
+        ON_BOARD_MONITOR_RESULTS("0600", "On-board monitor test support"),
+        FREEZE_FRAME_DTC("0202", "Freeze-frame trigger trouble code"),
+        FREEZE_FRAME_RPM("020C", "Freeze-frame engine speed"),
+        FREEZE_FRAME_SPEED("020D", "Freeze-frame vehicle speed"),
+        FREEZE_FRAME_COOLANT("0205", "Freeze-frame coolant temperature")
     }
     data class CommandResult(val command: DiagnosticCommand, val response: String)
     data class ParameterTestResult(
@@ -259,6 +263,7 @@ class Elm327Session(context: Context) : AutoCloseable {
                 command.request == "07" -> 0x07
                 command.request == "0A" -> 0x0A
                 command.request.startsWith("09") -> 0x09
+                command.request.startsWith("02") -> 0x02
                 else -> 0x06
             }
         )
@@ -288,6 +293,10 @@ class Elm327Session(context: Context) : AutoCloseable {
             Triple("Vehicle identification", "0902", 5000L),
             Triple("Calibration identification", "0904", 5000L),
             Triple("On-board monitor test support", "0600", 4000L),
+            Triple("Freeze-frame trigger DTC", "0202", 4000L),
+            Triple("Freeze-frame engine RPM", "020C", 3000L),
+            Triple("Freeze-frame vehicle speed", "020D", 3000L),
+            Triple("Freeze-frame coolant temperature", "0205", 3000L),
             Triple("Adapter identification", "ATI", 2500L),
             Triple("Adapter description", "AT@1", 2500L),
             Triple("Adapter protocol", "ATDP", 2500L),
