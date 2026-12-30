@@ -17,7 +17,7 @@ A detected Bluetooth/USB device is not considered a working OBD adapter. The app
 - Discovers supported Mode 01 PID ranges from 0x00 through 0xE0, following continuation bits rather than assuming every PID exists.
 - Runs a full sweep of every PID advertised by the ECU. Results distinguish valid decoded data, valid raw data without a decoder, negative ECU responses, and missing/invalid responses.
 - Decodes common parameters including engine load, coolant/intake/ambient/oil temperature, fuel trims, fuel pressure, manifold pressure, RPM, road speed, timing advance, MAF, runtime, distance, throttle, fuel level/rate, module voltage, and equivalence ratio where those PIDs are supported.
-- Probes readiness (Mode 01 PID 01), stored DTCs (Mode 03), pending DTCs (Mode 07), permanent DTCs (Mode 0A), VIN/calibration information (Mode 09), freeze-frame samples (Mode 02), on-board monitor test support (Mode 06), and adapter identification/protocol/voltage.
+- Probes readiness (Mode 01 PID 01), stored DTCs (Mode 03), pending DTCs (Mode 07), permanent DTCs (Mode 0A), VIN/calibration information (Mode 09), freeze-frame samples (Mode 02, frame zero), on-board monitor test support (Mode 06), and adapter identification/protocol/voltage.
 - Reports unsupported or unanswered parameters explicitly. It never substitutes a fabricated zero reading.
 - Displays raw ECU response bytes when a standard PID is supported but does not yet have a verified decoder.
 
