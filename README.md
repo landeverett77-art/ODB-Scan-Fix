@@ -1,49 +1,53 @@
 # OBD Android Scanner
 
-Canonical project for app 5 in the seven-app portfolio. The historical repository name uses `ODB`; the product scope is OBD-II Android diagnostics.
+Canonical project for app 5 in the eight-app portfolio. The historical repository name uses `ODB`; the product scope is Android OBD-II diagnostics.
 
-## Target
+## Current implementation
 
-- Android phone/tablet connection to a compatible USB OBD-II adapter through Android USB Host.
-- Adapter discovery, permission handling, connection state, and safe disconnect.
-- ELM327-style command transport with protocol negotiation.
-- Live vehicle parameters (PIDs), diagnostic trouble codes, freeze-frame data, and readiness status where supported by the vehicle and adapter.
-- A versioned vehicle-parameter/code catalogue that can be updated without replacing the entire application.
+The Android app foundation now contains a shared ELM327 protocol/session engine and three transport paths:
 
-## Compatibility boundary
+- **Classic Bluetooth SPP:** paired RFCOMM adapter connection, secure then insecure SPP fallback.
+- **Bluetooth LE:** Nordic UART Service (NUS) and HM-10 UART GATT profiles. The app discovers nearby BLE devices, then verifies writable TX, notification RX, and the CCCD subscription before treating the link as ready.
+- **USB serial / OTG:** Android USB Host permission and serial-port support through [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android), currently pinned to 3.12.0. The default driver probes CDC-ACM, FTDI, CP210x, Prolific, CH34x and other supported serial bridge families. The app attempts common ELM327 baud rates (38400, 9600, 115200, 19200, 57600 and 10400).
 
-Vehicle coverage depends on model year, market, ECU, adapter chipset, supported OBD-II protocols, and manufacturer-specific extensions. Do not claim that every parameter is available on every vehicle.
+A detected Bluetooth/USB device is not considered a working OBD adapter. The app reports a successful connection only after the transport is open, ELM327 initialization succeeds, automatic vehicle protocol selection is accepted, and the ECU returns a valid supported-PID bitmap.
 
-## Current repository state
+## ECU parameters and diagnostics
 
-This repository currently contains only this README. No Android manifest, Gradle project, USB transport, scanner implementation, vehicle database, or APK is present yet.
+- Discovers supported Mode 01 PID ranges from 0x00 through 0xE0, following continuation bits rather than assuming every PID exists.
+- Runs a full sweep of every PID advertised by the ECU. Results distinguish valid decoded data, valid raw data without a decoder, negative ECU responses, and missing/invalid responses.
+- Decodes common parameters including engine load, coolant/intake/ambient/oil temperature, fuel trims, fuel pressure, manifold pressure, RPM, road speed, timing advance, MAF, runtime, distance, throttle, fuel level/rate, module voltage, and equivalence ratio where those PIDs are supported.
+- Probes readiness (Mode 01 PID 01), stored DTCs (Mode 03), pending DTCs (Mode 07), permanent DTCs (Mode 0A), VIN/calibration information (Mode 09), on-board monitor test support (Mode 06), and adapter identification/protocol/voltage.
+- Reports unsupported or unanswered parameters explicitly. It never substitutes a fabricated zero reading.
+- Displays raw ECU response bytes when a standard PID is supported but does not yet have a verified decoder.
 
-## Safety and data handling
+Vehicle coverage depends on model year, market, ECU, adapter chipset, supported OBD-II protocols and manufacturer-specific extensions. Mode 06 test results and manufacturer-specific data can require vehicle-specific decoding; raw bytes are retained for those cases.
 
-Read-only diagnostics should be the default. Do not transmit ECU coding, actuator, immobilizer, or write commands unless a separate, vehicle-specific safety design and explicit authorization are implemented.
+## Clearing diagnostic codes
 
-## Adapter capability and connection reporting
-The app checks optional Bluetooth and USB-host hardware support. It distinguishes unsupported Bluetooth, disabled Bluetooth, missing USB-host/OTG capability, and no attached USB device. An attached USB device is not assumed to be an OBD adapter: live vehicle readings remain unavailable until a compatible ELM327 adapter is identified, connected, and protocol negotiation succeeds.
+Mode 04 stored/emissions-related DTC clearing is implemented as a separate, explicitly confirmed operation. Before sending the request, the session verifies:
 
+1. The ECU advertises engine RPM and returns a valid reading at or below 50 RPM.
+2. The ECU advertises vehicle speed and returns a valid reading at or below 0.5 km/h.
+3. A valid pre-clear stored-DTC response is received.
 
-## Read-only ELM327 diagnostic engine
+The app then requires a positive Mode 04 ECU response and reads Mode 03 again to report remaining codes. If engine state, stationary state, pre-clear response or ECU acknowledgement cannot be verified, the operation is refused or reported as unconfirmed. Clearing codes can erase freeze-frame evidence and reset emissions-readiness monitors; it does not repair the underlying fault.
 
-The Android foundation now includes a Classic Bluetooth RFCOMM/SPP ELM327 session layer:
+## Command and safety boundary
 
-- Uses only already-paired Bluetooth devices; discovery is deliberately not started automatically.
-- Requires Android 12+ `BLUETOOTH_CONNECT` at runtime and checks bonded-device state before opening the RFCOMM SPP service.
-- Performs adapter setup (reset, echo/line-feed/space/header configuration and automatic protocol selection), then verifies the ECU's supported Mode 01 PID bitmap.
-- Reads supported engine RPM, road speed, coolant temperature and throttle position, plus adapter supply voltage and Mode 03 diagnostic trouble codes.
-- Decodes standard PID scaling and DTC nibbles in a pure Kotlin protocol component with unit tests.
-- Runs connection and command I/O off the main thread, serializes commands, applies response-size and timeout limits, and closes streams/socket on initialization failure.
-- Includes explicitly confirmed SAE J1979 Mode 04 stored-DTC clearing, guarded by a live engine-RPM check (engine stopped), a pre-clear DTC read, positive ECU acknowledgement, and a post-clear DTC verification. Clearing can erase freeze-frame evidence and reset emissions-readiness monitors.
-- Provides an enum-based allowlist of read-only ECU diagnostic requests (readiness, fuel status, load, coolant, RPM, speed, throttle, module voltage, supported PIDs, and stored DTCs). There is no arbitrary raw command entry, ECU coding, actuator test, immobilizer operation, or vehicle-control command.
+The app provides an enum allowlist of read-only diagnostic requests and ELM327 adapter configuration/identification commands. It does not expose arbitrary raw command injection, ECU coding, immobilizer operations, actuator tests, transmission/ABS/airbag routines, or safety-critical vehicle controls. Those functions require separate vehicle-specific safety engineering and authorization and are not part of this implementation.
 
-Transport scope is explicit: this implementation supports paired **Classic Bluetooth SPP** ELM327 adapters. BLE-only ELM327 adapters and USB serial adapters are not yet connected to this diagnostic session; an attached USB device is not treated as a working adapter. Vehicle/ECU support varies by make, model, year, and protocol, and unsupported PIDs are reported rather than fabricated.
+All transport and ECU I/O runs off the Android main thread. Connections use bounded response buffers, timeouts, serialized commands, explicit disconnect cleanup, and transport-specific permission checks. USB serial input is collected through a bounded queue; BLE writes are serialized and bounded to the negotiated/default ATT payload.
 
+## Compatibility and remaining validation
 
-## Clearing codes and ECU diagnostic commands
+- Android USB host/OTG hardware and a supported USB-to-serial bridge are required for USB adapters.
+- BLE support is for NUS and HM-10 UART profiles; proprietary BLE profiles are not assumed compatible.
+- Classic Bluetooth adapters must be paired in Android Settings first.
+- ELM327 clones vary in command support, protocol timing, and firmware quality. A connected adapter may still fail ECU negotiation.
+- USB driver availability does not prove the attached device is an ELM327.
+- Physical vehicle/adapter testing is still required. GitHub Actions compilation and unit-test results must pass before this work is described as build-verified; CI is currently running for this branch.
 
-Mode 04 is implemented as a separate, explicit operation. The caller must obtain a clear confirmation from the user and the session independently verifies a valid RPM response at or below 50 RPM before transmitting the clear request. It reads stored DTCs first, requires a positive Mode 04 ECU response, and reads Mode 03 again to report remaining codes. If RPM cannot be verified or the engine is running, the clear request is refused. Clearing can erase freeze-frame evidence and reset emissions readiness monitors; it does not repair the underlying fault.
+## Build
 
-The diagnostic command API is an enum allowlist of standard read-only SAE J1979 requests. No caller-supplied raw command string is accepted. Active tests, actuator control, ECU coding, immobilizer operations and safety-critical vehicle controls are intentionally not included.
+The Android app uses Gradle and the Android SDK. GitHub Actions runs `assembleDebug` and publishes a debug APK artifact when the workflow succeeds.
