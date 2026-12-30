@@ -177,6 +177,8 @@ class MainActivity : Activity() {
                 setDetails(renderTestResults(test) + renderDiagnosticProbes(probes))
                 setStatus("CLASSIC SPP TEST COMPLETE • ${test.size} ECU-advertised PIDs and ${probes.size} additional diagnostic probes checked.")
             } catch (error: Exception) {
+                runCatching { session?.close() }
+                session = null
                 setStatus("CONNECTION FAILED • ${error.message}")
             }
         }
@@ -260,6 +262,8 @@ class MainActivity : Activity() {
                 val probes = next.runFullDiagnosticTest()
                 setDetails(renderTestResults(test) + renderDiagnosticProbes(probes))
             } catch (error: Exception) {
+                runCatching { session?.close() }
+                session = null
                 runCatching { transport?.close() }
                 setStatus("BLE CONNECTION FAILED • ${error.message}")
             }
@@ -332,6 +336,8 @@ class MainActivity : Activity() {
                     return@execute
                 } catch (error: Exception) {
                     lastError = error
+                    runCatching { session?.close() }
+                    session = null
                     runCatching { transport?.close() }
                 }
             }
