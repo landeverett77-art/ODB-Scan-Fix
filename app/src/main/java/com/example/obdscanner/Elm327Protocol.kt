@@ -66,9 +66,12 @@ object Elm327Protocol {
     }
 
     fun decodeVin(response: String): String? {
-        val hex = compactHex(response)
-        if (!hex.startsWith("4902") || hex.length < 40 || hex.length % 2 != 0) return null
-        val bytes = hex.chunked(2).drop(3).mapNotNull { it.toIntOrNull(16) }
+        val frames = response.lineSequence()
+            .map { compactHex(it) }
+            .filter { it.startsWith("4902") && it.length >= 8 && it.length % 2 == 0 }
+        val bytes = frames.flatMap { frame ->
+            frame.chunked(2).drop(3).mapNotNull { it.toIntOrNull(16) }
+        }
         val vin = bytes.mapNotNull { value ->
             value.toChar().takeIf { it in '0'..'9' || it in 'A'..'Z' }
         }.joinToString("").take(17)
