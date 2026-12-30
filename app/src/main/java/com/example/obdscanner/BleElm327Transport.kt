@@ -28,14 +28,18 @@ class BleElm327Transport private constructor(
 ) : Closeable {
     private val closed = AtomicBoolean(false)
     private val incoming = ArrayBlockingQueue<Byte>(8192)
+    @Volatile private var streamFailure: IOException? = null
     private val writeLock = Any()
     @Volatile private var writeStatus: Int? = null
     @Volatile private var pendingWrite = false
 
     val input: InputStream = object : InputStream() {
-        override fun available(): Int = incoming.size
+        override fun available(): Int = incoming.size + if (streamFailure != null) 1 else 0
         override fun read(): Int {
-            if (closed.get() && incoming.isEmpty()) return -1
+            val value = incoming.poll()
+            if (value != null) return value.toInt() and 0xff
+            streamFailure?.let { throw it }
+            if (closed.get()) return -1
             return incoming.poll(100, TimeUnit.MILLISECONDS)?.toInt()?.and(0xff) ?: 0
         }
         override fun close() = this@BleElm327Transport.close()
@@ -60,6 +64,7 @@ class BleElm327Transport private constructor(
     private fun writeChunk(data: ByteArray) {
         synchronized(writeLock) {
             if (closed.get()) throw IOException("BLE transport is closed.")
+            streamFailure?.let { throw it }
             pendingWrite = true
             writeStatus = null
             val accepted = if (Build.VERSION.SDK_INT >= 33) {
@@ -104,7 +109,18 @@ class BleElm327Transport private constructor(
     }
 
     private fun accept(data: ByteArray) {
-        data.forEach { if (!incoming.offer(it)) throw IOException("BLE notification buffer overflow.") }
+        data.forEach {
+            if (!incoming.offer(it)) throw IOException("BLE notification buffer overflow.")
+        }
+    }
+
+    private fun fail(message: String) {
+        streamFailure = IOException(message)
+        synchronized(writeLock) {
+            pendingWrite = false
+            writeStatus = BluetoothGatt.GATT_FAILURE
+            (writeLock as java.lang.Object).notifyAll()
+        }
     }
 
     companion object {
@@ -133,7 +149,6 @@ class BleElm327Transport private constructor(
             val ready = java.util.concurrent.CountDownLatch(1)
             val failure = java.util.concurrent.atomic.AtomicReference<String?>()
             val result = java.util.concurrent.atomic.AtomicReference<BleElm327Transport?>()
-            val gattRef = java.util.concurrent.atomic.AtomicReference<BluetoothGatt?>()
             val callback = object : BluetoothGattCallback() {
                 override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
                     if (status != BluetoothGatt.GATT_SUCCESS) {
@@ -145,7 +160,9 @@ class BleElm327Transport private constructor(
                             ready.countDown()
                         }
                     } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                        failure.set("BLE device disconnected during setup.")
+                        val message = "BLE device disconnected."
+                        failure.set(message)
+                        result.get()?.fail(message)
                         ready.countDown()
                     }
                 }
@@ -242,7 +259,6 @@ class BleElm327Transport private constructor(
             }
             val gatt = device.connectGatt(app, false, callback, BluetoothDevice.TRANSPORT_LE)
                 ?: throw IOException("Android could not create a BLE GATT client.")
-            gattRef.set(gatt)
             if (!ready.await(timeoutMs, TimeUnit.MILLISECONDS)) {
                 gatt.disconnect()
                 gatt.close()
