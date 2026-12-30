@@ -30,7 +30,7 @@ object Elm327Protocol {
             0x05, 0x0F, 0x46 -> PidValue((a - 40).toDouble(), "°C")
             0x06, 0x07, 0x08, 0x09 -> PidValue((a - 128) * 100.0 / 128.0, "%")
             0x0A -> PidValue(a * 3.0, "kPa")
-            0x0B -> PidValue(a.toDouble(), "kPa")
+            0x0B, 0x33 -> PidValue(a.toDouble(), "kPa")
             0x0C -> if (bytes.size >= 4) PidValue(word / 4.0, "RPM") else null
             0x0D -> PidValue(a.toDouble(), "km/h")
             0x0E -> PidValue(a / 2.0 - 64.0, "°")
@@ -39,12 +39,18 @@ object Elm327Protocol {
             0x21 -> if (bytes.size >= 4) PidValue(word.toDouble(), "km") else null
             0x22 -> if (bytes.size >= 4) PidValue(word * 0.079, "kPa") else null
             0x23 -> if (bytes.size >= 4) PidValue(word * 10.0, "kPa") else null
-            0x2C -> PidValue(a * 100.0 / 255.0, "%")
+            0x2C, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x52, 0x5B ->
+                PidValue(a * 100.0 / 255.0, "%")
+            0x33 -> PidValue(a.toDouble(), "kPa")
+            0x3C, 0x3D, 0x3E, 0x3F -> if (bytes.size >= 4) PidValue(word / 10.0 - 40.0, "°C") else null
             0x42 -> if (bytes.size >= 4) PidValue(word / 1000.0, "V") else null
             0x43 -> if (bytes.size >= 4) PidValue(word * 100.0 / 65535.0, "%") else null
             0x44 -> if (bytes.size >= 4) PidValue(word / 32768.0, "ratio") else null
             0x45 -> PidValue(a * 100.0 / 255.0, "%")
+            0x4D, 0x4E -> if (bytes.size >= 4) PidValue(word.toDouble(), "min") else null
+            0x50 -> if (bytes.size >= 4) PidValue(word.toDouble(), "g/s") else null
             0x5C -> PidValue((a - 40).toDouble(), "°C")
+            0x5D -> if (bytes.size >= 4) PidValue(word / 128.0 - 210.0, "°") else null
             0x5E -> if (bytes.size >= 4) PidValue(word * 0.05, "L/h") else null
             else -> null
         }
@@ -90,7 +96,7 @@ object Elm327Protocol {
         val bytes = hex.chunked(2).drop(2).take(4).mapNotNull { it.toIntOrNull(16) }
         if (bytes.size != 4) return null
         return Readiness(
-            milOn = bytes[0] and 0x80 != 0,
+            milOn = (bytes[0] and 0x80) != 0,
             storedDtcCount = bytes[0] and 0x7F,
             rawMonitorBytes = bytes.drop(1)
         )
