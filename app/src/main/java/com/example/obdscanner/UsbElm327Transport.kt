@@ -77,17 +77,17 @@ class UsbElm327Transport private constructor(
         runCatching { connection.close() }
     }
 
+    data class Candidate(
+        val deviceId: Int,
+        val vendorId: Int,
+        val productId: Int,
+        val driver: String,
+        val portCount: Int
+    )
+
     companion object {
         private const val READ_TIMEOUT_MS = 100
         private const val WRITE_TIMEOUT_MS = 2500
-
-        data class Candidate(
-            val deviceId: Int,
-            val vendorId: Int,
-            val productId: Int,
-            val driver: String,
-            val portCount: Int
-        )
 
         fun candidates(context: Context): List<Candidate> {
             val manager = context.applicationContext.getSystemService(Context.USB_SERVICE) as? UsbManager
