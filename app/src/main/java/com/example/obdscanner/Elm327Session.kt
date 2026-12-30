@@ -32,7 +32,12 @@ class Elm327Session(context: Context) : AutoCloseable {
         VEHICLE_SPEED("010D", "Vehicle speed"),
         THROTTLE_POSITION("0111", "Throttle position"),
         CONTROL_MODULE_VOLTAGE("0142", "Control module voltage"),
-        STORED_TROUBLE_CODES("03", "Stored diagnostic trouble codes")
+        STORED_TROUBLE_CODES("03", "Stored diagnostic trouble codes"),
+        PENDING_TROUBLE_CODES("07", "Pending diagnostic trouble codes"),
+        PERMANENT_TROUBLE_CODES("0A", "Permanent diagnostic trouble codes"),
+        VEHICLE_IDENTIFICATION_NUMBER("0902", "Vehicle identification number"),
+        CALIBRATION_IDENTIFICATION("0904", "Calibration identification"),
+        ON_BOARD_MONITOR_RESULTS("0600", "On-board monitor test support")
     }
     data class CommandResult(val command: DiagnosticCommand, val response: String)
     data class ParameterTestResult(
@@ -235,12 +240,60 @@ class Elm327Session(context: Context) : AutoCloseable {
         }
         val negative = Elm327Protocol.negativeResponseCode(
             response,
-            if (command.request.startsWith("01")) 0x01 else 0x03
+            when {
+                command.request.startsWith("01") -> 0x01
+                command.request == "03" -> 0x03
+                command.request == "07" -> 0x07
+                command.request == "0A" -> 0x0A
+                command.request.startsWith("09") -> 0x09
+                else -> 0x06
+            }
         )
         if (negative != null) {
             throw IOException("ECU rejected ${command.description} (negative response 0x${negative.toString(16).uppercase()}).")
         }
         return CommandResult(command, response)
+    }
+
+    data class DiagnosticProbeResult(
+        val label: String,
+        val request: String,
+        val response: String?,
+        val status: String
+    )
+
+    /** Probe common read-only diagnostic services in addition to every supported Mode 01 PID. */
+    @Synchronized
+    fun runFullDiagnosticTest(): List<DiagnosticProbeResult> {
+        checkWorkerThread()
+        ensureConnected()
+        val probes = listOf(
+            Triple("Monitor readiness", "0101", 3000L),
+            Triple("Stored DTCs", "03", 5000L),
+            Triple("Pending DTCs", "07", 5000L),
+            Triple("Permanent DTCs", "0A", 5000L),
+            Triple("Vehicle identification", "0902", 5000L),
+            Triple("Calibration identification", "0904", 5000L),
+            Triple("On-board monitor test support", "0600", 4000L),
+            Triple("Adapter identification", "ATI", 2500L),
+            Triple("Adapter description", "AT@1", 2500L),
+            Triple("Adapter protocol", "ATDP", 2500L),
+            Triple("Adapter voltage", "ATRV", 2500L)
+        )
+        return probes.map { (label, request, timeout) ->
+            try {
+                val response = exchange(request, timeout)
+                val normalized = Elm327Protocol.compactHex(response)
+                val status = when {
+                    response.isBlank() || response.contains("NO DATA", true) -> "UNAVAILABLE • no response"
+                    normalized.startsWith("7F") -> "ECU NEGATIVE RESPONSE"
+                    else -> "RESPONSE RECEIVED"
+                }
+                DiagnosticProbeResult(label, request, response, status)
+            } catch (error: Exception) {
+                DiagnosticProbeResult(label, request, null, "ERROR • ${error.message ?: "probe failed"}")
+            }
+        }
     }
 
     /**
