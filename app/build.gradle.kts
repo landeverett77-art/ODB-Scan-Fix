@@ -20,5 +20,6 @@ android {
 }
 
 dependencies {
+    implementation("com.github.mik3y:usb-serial-for-android:3.12.0")
     testImplementation("junit:junit:4.13.2")
 }
