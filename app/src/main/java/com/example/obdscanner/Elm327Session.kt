@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Looper
-import androidx.core.content.ContextCompat
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.Locale
@@ -53,6 +52,8 @@ class Elm327Session(context: Context) : AutoCloseable {
     private val bluetoothManager =
         appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private var socket: BluetoothSocket? = null
+    private var transportCloser: (() -> Unit)? = null
+    private var transportConnected = false
     private var input: java.io.InputStream? = null
     private var output: java.io.OutputStream? = null
     private var protocolName: String? = null
@@ -90,23 +91,50 @@ class Elm327Session(context: Context) : AutoCloseable {
             socket = candidate
             input = candidate.inputStream
             output = candidate.outputStream
-            exchange("ATZ", 6_000)
-            requireOk("ATE0")
-            requireOk("ATL0")
-            requireOk("ATS0")
-            requireOk("ATH0")
-            requireOk("ATSP0", 5_000)
-            protocolName = exchange("ATDPN")
-                .lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("ATDPN") }
-            val supportResponse = exchange("0100", 4_000)
-            supported = Elm327Protocol.supportedPids(supportResponse)
-            if (supported.isEmpty()) {
-                throw IOException("Adapter connected, but the vehicle did not return a valid supported-PID bitmap.")
-            }
+            transportConnected = true
+            initializeAdapter()
         } catch (failure: Exception) {
             closeInternal()
             if (failure is IOException) throw failure
             throw IOException("ELM327 initialization failed: ${failure.message ?: failure.javaClass.simpleName}", failure)
+        }
+    }
+
+    /** Attach an already-open byte-stream transport (BLE UART or USB serial). */
+    @Synchronized
+    fun connectWithStreams(
+        source: java.io.InputStream,
+        sink: java.io.OutputStream,
+        closeTransport: () -> Unit
+    ) {
+        checkWorkerThread()
+        closeInternal()
+        input = source
+        output = sink
+        transportCloser = closeTransport
+        transportConnected = true
+        try {
+            initializeAdapter()
+        } catch (failure: Exception) {
+            closeInternal()
+            if (failure is IOException) throw failure
+            throw IOException("ELM327 initialization over external transport failed: ${failure.message}", failure)
+        }
+    }
+
+    private fun initializeAdapter() {
+        exchange("ATZ", 6_000)
+        requireOk("ATE0")
+        requireOk("ATL0")
+        requireOk("ATS0")
+        requireOk("ATH0")
+        requireOk("ATSP0", 5_000)
+        protocolName = exchange("ATDPN")
+            .lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("ATDPN") }
+        val supportResponse = exchange("0100", 4_000)
+        supported = Elm327Protocol.supportedPids(supportResponse)
+        if (supported.isEmpty()) {
+            throw IOException("Adapter connected, but ECU did not return a valid supported-PID bitmap.")
         }
     }
 
@@ -262,14 +290,14 @@ class Elm327Session(context: Context) : AutoCloseable {
     }
 
     private fun ensureConnected() {
-        if (socket?.isConnected != true || input == null || output == null) {
+        if (!transportConnected || input == null || output == null) {
             throw IOException("ELM327 link is not connected.")
         }
     }
 
     private fun requireConnectPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            ContextCompat.checkSelfPermission(appContext, Manifest.permission.BLUETOOTH_CONNECT) !=
+            appContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) !=
             PackageManager.PERMISSION_GRANTED
         ) throw SecurityException("BLUETOOTH_CONNECT permission is required.")
     }
@@ -289,9 +317,12 @@ class Elm327Session(context: Context) : AutoCloseable {
         runCatching { input?.close() }
         runCatching { output?.close() }
         runCatching { socket?.close() }
+        runCatching { transportCloser?.invoke() }
         input = null
         output = null
         socket = null
+        transportCloser = null
+        transportConnected = false
         protocolName = null
         supported = emptySet()
     }
