@@ -41,11 +41,11 @@ object Elm327Protocol {
                 PidValue(a * 100.0 / 255.0, "%")
             0x3C, 0x3D, 0x3E, 0x3F -> if (bytes.size >= 4) PidValue(word / 10.0 - 40.0, "°C") else null
             0x42 -> if (bytes.size >= 4) PidValue(word / 1000.0, "V") else null
-            0x43 -> if (bytes.size >= 4) PidValue(word * 100.0 / 65535.0, "%") else null
+            0x43 -> if (bytes.size >= 4) PidValue(word * 100.0 / 255.0, "%") else null
             0x44 -> if (bytes.size >= 4) PidValue(word / 32768.0, "ratio") else null
             0x45 -> PidValue(a * 100.0 / 255.0, "%")
             0x4D, 0x4E -> if (bytes.size >= 4) PidValue(word.toDouble(), "min") else null
-            0x50 -> if (bytes.size >= 4) PidValue(word.toDouble(), "g/s") else null
+            0x50 -> PidValue(a * 10.0, "g/s")
             0x5C -> PidValue((a - 40).toDouble(), "°C")
             0x5D -> if (bytes.size >= 4) PidValue(word / 128.0 - 210.0, "°") else null
             0x5E -> if (bytes.size >= 4) PidValue(word * 0.05, "L/h") else null
