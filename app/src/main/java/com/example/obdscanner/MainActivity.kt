@@ -410,7 +410,7 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Clear stored diagnostic codes?")
-            .setMessage("This sends OBD service 04 to the ECU. It may erase freeze-frame diagnostic evidence and reset emissions-readiness monitors. It does not fix the fault. The app will refuse if it cannot verify engine RPM is at or below 50 RPM. Continue only with the vehicle safely stationary and ignition on, engine stopped.")
+            .setMessage("This sends OBD service 04 to the ECU. It may erase freeze-frame diagnostic evidence and reset emissions-readiness monitors. It does not fix the fault; permanent DTCs may remain until the ECU verifies a repair. The app will refuse if it cannot verify engine RPM is at or below 50 RPM. Continue only with the vehicle safely stationary and ignition on, engine stopped.")
             .setPositiveButton("Clear codes") { _, _ ->
                 val active = session ?: return@setPositiveButton
                 setStatus("CLEARING • Verifying engine-off state and ECU acknowledgement…")
