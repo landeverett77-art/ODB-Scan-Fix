@@ -33,6 +33,14 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun validatesMode04PositiveAndNegativeResponses() {
+        assertTrue(Elm327Protocol.isClearCodesAccepted("44"))
+        assertTrue(!Elm327Protocol.isClearCodesAccepted("7F 04 12"))
+        assertEquals(0x12, Elm327Protocol.negativeResponseCode("7F 04 12", 0x04))
+        assertEquals(null, Elm327Protocol.negativeResponseCode("44", 0x04))
+    }
+
+    @Test
     fun stripsSearchingAndCommandEcho() {
         assertEquals("410D28", Elm327Protocol.compactHex("010D\rSEARCHING...\r41 0D 28\r>", "010D"))
     }
