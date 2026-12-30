@@ -157,7 +157,7 @@ class Elm327Session(context: Context) : AutoCloseable {
             .lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("ATDPN") }
         val discovered = linkedSetOf<Int>()
         var base = 0x00
-        while (base <= 0xC0) {
+        while (base <= 0xE0) {
             val response = exchange("01" + base.toString(16).uppercase().padStart(2, '0'), 4_000)
             val range = Elm327Protocol.supportedPids(response, base)
             if (range.isEmpty()) {
@@ -297,10 +297,20 @@ class Elm327Session(context: Context) : AutoCloseable {
             try {
                 val response = exchange(request, timeout)
                 val normalized = Elm327Protocol.compactHex(response)
+                val detail = when (request) {
+                    "03" -> Elm327Protocol.decodeTroubleCodes(response, 0x43).joinToString().takeIf { it.isNotBlank() }?.let { " • $it" }
+                    "07" -> Elm327Protocol.decodeTroubleCodes(response, 0x47).joinToString().takeIf { it.isNotBlank() }?.let { " • $it" }
+                    "0A" -> Elm327Protocol.decodeTroubleCodes(response, 0x4A).joinToString().takeIf { it.isNotBlank() }?.let { " • $it" }
+                    "0902" -> Elm327Protocol.decodeVin(response)?.let { " • VIN $it" }
+                    "0101" -> Elm327Protocol.decodeReadiness(response)?.let {
+                        " • MIL ${if (it.milOn) "ON" else "OFF"}; stored DTC count ${it.storedDtcCount}"
+                    }
+                    else -> null
+                }
                 val status = when {
                     response.isBlank() || response.contains("NO DATA", true) -> "UNAVAILABLE • no response"
                     normalized.startsWith("7F") -> "ECU NEGATIVE RESPONSE"
-                    else -> "RESPONSE RECEIVED"
+                    else -> "RESPONSE RECEIVED" + (detail ?: "")
                 }
                 DiagnosticProbeResult(label, request, response, status)
             } catch (error: Exception) {
