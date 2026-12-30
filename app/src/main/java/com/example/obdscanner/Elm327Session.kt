@@ -369,22 +369,29 @@ class Elm327Session(context: Context) : AutoCloseable {
             val detail = nrc?.let { " Negative response 0x${it.toString(16).uppercase()}." } ?: ""
             throw IOException("ECU did not confirm DTC clearing.$detail Response: ${clearResponse.take(100)}")
         }
-        val after = exchange("03", 5_000)
-        if (!after.trim().uppercase(Locale.ROOT).startsWith("43")) {
-            return ClearResult(
-                cleared = true,
-                message = "ECU accepted the clear request, but post-clear DTC status could not be verified.",
-                remainingCodes = emptyList()
-            )
+        val remaining = mutableListOf<String>()
+        val verificationNotes = mutableListOf<String>()
+        val afterStored = exchange("03", 5_000)
+        if (afterStored.trim().uppercase(Locale.ROOT).startsWith("43")) {
+            remaining += Elm327Protocol.decodeTroubleCodes(afterStored).map { "Stored: $it" }
+        } else verificationNotes += "Stored-code post-check unavailable"
+        val afterPending = exchange("07", 5_000)
+        if (afterPending.trim().uppercase(Locale.ROOT).startsWith("47")) {
+            remaining += Elm327Protocol.decodeTroubleCodes(afterPending, 0x47).map { "Pending: $it" }
+        } else verificationNotes += "Pending-code post-check unavailable"
+        val afterPermanent = exchange("0A", 5_000)
+        if (afterPermanent.trim().uppercase(Locale.ROOT).startsWith("4A")) {
+            remaining += Elm327Protocol.decodeTroubleCodes(afterPermanent, 0x4A).map { "Permanent: $it" }
+        } else verificationNotes += "Permanent-code post-check unavailable"
+        val message = buildString {
+            append("ECU accepted Mode 04. Stored, pending and permanent code classes were checked after the request.")
+            if (remaining.isEmpty()) append(" No DTCs were returned by the post-checks.")
+            else append(" Some codes remain or were immediately reported again.")
+            if (verificationNotes.isNotEmpty()) append(" Partial verification: ${verificationNotes.joinToString()}.")
+            append(" Permanent DTCs may remain until the ECU confirms the underlying fault is repaired.")
+            append(" Emissions-readiness monitors may need drive cycles.")
         }
-        val remaining = Elm327Protocol.decodeTroubleCodes(after)
-        return ClearResult(
-            cleared = true,
-            message = if (remaining.isEmpty())
-                "ECU accepted the clear request; no stored Mode 03 codes were returned. Readiness monitors may need drive cycles."
-            else "ECU accepted the clear request, but codes remain or were immediately reported again.",
-            remainingCodes = remaining
-        )
+        return ClearResult(cleared = true, message = message, remainingCodes = remaining)
     }
 
     private fun requireOk(command: String, timeoutMs: Long = 2_500): String {
