@@ -21,3 +21,6 @@ This repository currently contains only this README. No Android manifest, Gradle
 ## Safety and data handling
 
 Read-only diagnostics should be the default. Do not transmit ECU coding, actuator, immobilizer, or write commands unless a separate, vehicle-specific safety design and explicit authorization are implemented.
+
+## Adapter capability and connection reporting
+The app checks optional Bluetooth and USB-host hardware support. It distinguishes unsupported Bluetooth, disabled Bluetooth, missing USB-host/OTG capability, and no attached USB device. An attached USB device is not assumed to be an OBD adapter: live vehicle readings remain unavailable until a compatible ELM327 adapter is identified, connected, and protocol negotiation succeeds.
