@@ -179,18 +179,25 @@ class BleElm327Transport private constructor(
                     val nus = g.getService(NUS_SERVICE)
                     val hm = g.getService(HM10_SERVICE)
                     val fff0 = g.getService(FFF0_SERVICE)
-                    val txChar = nus?.getCharacteristic(NUS_TX)
-                        ?: hm?.getCharacteristic(HM10_UART)
-                        ?: fff0?.getCharacteristic(FFF1_TX)
-                    val rxChar = nus?.getCharacteristic(NUS_RX)
-                        ?: hm?.getCharacteristic(HM10_UART)
-                        ?: fff0?.getCharacteristic(FFF2_RX)
-                        ?: fff0?.getCharacteristic(FFF1_TX)
-                    if (txChar == null || rxChar == null) {
-                        failure.set("Incompatible BLE adapter: no Nordic UART or HM-10 UART service.")
+                    val nusTx = nus?.getCharacteristic(NUS_TX)
+                    val nusRx = nus?.getCharacteristic(NUS_RX)
+                    val hmUart = hm?.getCharacteristic(HM10_UART)
+                    val fffTx = fff0?.getCharacteristic(FFF1_TX)
+                    val fffRx = fff0?.getCharacteristic(FFF2_RX)
+                    val profile = when {
+                        nusTx != null && nusRx != null -> nusTx to nusRx
+                        hmUart != null -> hmUart to hmUart
+                        fffTx != null && fffRx != null -> fffTx to fffRx
+                        fffTx != null -> fffTx to fffTx
+                        else -> null
+                    }
+                    if (profile == null) {
+                        failure.set("Incompatible BLE adapter: no complete Nordic UART, HM-10 or FFF0 UART profile.")
                         ready.countDown()
                         return
                     }
+                    val txChar = profile.first
+                    val rxChar = profile.second
                     if (txChar.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE or
                                 BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) == 0 ||
                         rxChar.properties and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or
