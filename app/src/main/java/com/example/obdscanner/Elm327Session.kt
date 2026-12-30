@@ -35,6 +35,12 @@ class Elm327Session(context: Context) : AutoCloseable {
         STORED_TROUBLE_CODES("03", "Stored diagnostic trouble codes")
     }
     data class CommandResult(val command: DiagnosticCommand, val response: String)
+    data class ParameterTestResult(
+        val pid: Int,
+        val rawResponse: String?,
+        val decoded: Metric?,
+        val status: String
+    )
     data class ClearResult(val cleared: Boolean, val message: String, val remainingCodes: List<String>)
     data class Snapshot(
         val adapterProtocol: String?,
@@ -131,11 +137,20 @@ class Elm327Session(context: Context) : AutoCloseable {
         requireOk("ATSP0", 5_000)
         protocolName = exchange("ATDPN")
             .lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("ATDPN") }
-        val supportResponse = exchange("0100", 4_000)
-        supported = Elm327Protocol.supportedPids(supportResponse)
-        if (supported.isEmpty()) {
-            throw IOException("Adapter connected, but ECU did not return a valid supported-PID bitmap.")
+        val discovered = linkedSetOf<Int>()
+        var base = 0x00
+        while (base <= 0xC0) {
+            val response = exchange("01" + base.toString(16).uppercase().padStart(2, '0'), 4_000)
+            val range = Elm327Protocol.supportedPids(response, base)
+            if (range.isEmpty()) {
+                if (base == 0x00) throw IOException("Adapter connected, but ECU did not return a valid supported-PID bitmap.")
+                break
+            }
+            discovered += range
+            if (base + 0x20 !in range) break
+            base += 0x20
         }
+        supported = discovered
     }
 
     @Synchronized
@@ -169,6 +184,41 @@ class Elm327Session(context: Context) : AutoCloseable {
             unavailable += "Diagnostic trouble codes • no valid Mode 03 response"
         }
         return Snapshot(protocolName, supported, rpm, speed, coolant, throttle, voltage, dtcs, unavailable)
+    }
+
+    /**
+     * Probe every PID the ECU advertises across standard 0x00-0xE0 support ranges.
+     * Each supported PID is queried once; no unsupported PID is guessed or displayed as zero.
+     */
+    @Synchronized
+    fun runFullParameterTest(): List<ParameterTestResult> {
+        checkWorkerThread()
+        ensureConnected()
+        val results = mutableListOf<ParameterTestResult>()
+        val bitmapPids = setOf(0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0)
+        supported.sorted().filterNot { it in bitmapPids }.forEach { pid ->
+            val label = pid.toString(16).uppercase().padStart(2, '0')
+            try {
+                val response = exchange("01$label", 1800)
+                val decoded = Elm327Protocol.decodePid(response, pid)
+                val normalized = Elm327Protocol.compactHex(response)
+                results += ParameterTestResult(
+                    pid = pid,
+                    rawResponse = response,
+                    decoded = decoded?.let { Metric(it.value, it.unit) },
+                    status = when {
+                        normalized.startsWith("7F01") -> "ECU NEGATIVE RESPONSE"
+                        decoded != null -> "VALID • DECODED"
+                        normalized.startsWith("41$label") -> "VALID • RAW DATA (decoder not available)"
+                        else -> "NO VALID RESPONSE"
+                    }
+                )
+            } catch (error: Exception) {
+                results += ParameterTestResult(pid, null, null, "ERROR • ${error.message ?: "read failed"}")
+                if (input == null || output == null) throw IOException("Transport lost during PID $label test.", error)
+            }
+        }
+        return results
     }
 
     /**
