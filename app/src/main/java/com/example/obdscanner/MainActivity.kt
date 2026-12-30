@@ -170,8 +170,11 @@ class MainActivity : Activity() {
                 val next = Elm327Session(this)
                 next.connect(address)
                 session = next
-                setStatus("CONNECTED • Classic Bluetooth SPP; ECU protocol negotiated.")
-                setDetails("Classic Bluetooth SPP link and ECU supported-PID bitmap verified. Run the full parameter test to query every PID the ECU advertises.")
+                setStatus("CONNECTED • Classic Bluetooth SPP; starting full ECU parameter test…")
+                val test = next.runFullParameterTest()
+                val probes = next.runFullDiagnosticTest()
+                setDetails(renderTestResults(test) + renderDiagnosticProbes(probes))
+                setStatus("CLASSIC SPP TEST COMPLETE • ${test.size} ECU-advertised PIDs and ${probes.size} additional diagnostic probes checked.")
             } catch (error: Exception) {
                 setStatus("CONNECTION FAILED • ${error.message}")
             }
