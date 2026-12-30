@@ -123,9 +123,6 @@ class BleElm327Transport private constructor(
             if (Build.VERSION.SDK_INT >= 31 &&
                 app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
                 throw SecurityException("BLUETOOTH_CONNECT permission is required.")
-            if (Build.VERSION.SDK_INT >= 31 &&
-                app.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED)
-                throw SecurityException("BLUETOOTH_SCAN permission is required.")
             val manager = app.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
                 ?: throw IOException("Bluetooth service is unavailable.")
             val adapter = manager.adapter ?: throw IOException("Bluetooth adapter is unavailable.")
