@@ -55,10 +55,8 @@ object Elm327Protocol {
             val first = pair.substring(0, 2).toIntOrNull(16) ?: return@mapNotNull null
             val second = pair.substring(2, 4).toIntOrNull(16) ?: return@mapNotNull null
             if (first == 0 && second == 0) return@mapNotNull null
-            "${type[(first shr 6) and 0x03]}${(first shr 4) and 0x03}${first and 0x0F in 0..15}".let {
-                // The final two DTC digits are hexadecimal nibbles, not decimal values.
-                "${type[(first shr 6) and 0x03]}${(first shr 4) and 0x03}${(first and 0x0F).toString(16).uppercase()}${second.toString(16).uppercase().padStart(2, '0')}"
-            }
+            // DTC digit two and the final byte are hexadecimal nibbles.
+            "${type[(first shr 6) and 0x03]}${(first shr 4) and 0x03}${(first and 0x0F).toString(16).uppercase()}${second.toString(16).uppercase().padStart(2, '0')}"
         }
     }
 }
