@@ -42,9 +42,10 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != ACTION_USB_PERMISSION) return
             val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+            @Suppress("DEPRECATION")
             val device = if (Build.VERSION.SDK_INT >= 33)
                 intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, android.hardware.usb.UsbDevice::class.java)
-            else @Suppress("DEPRECATION") (intent.getParcelableExtra(UsbManager.EXTRA_DEVICE) as? android.hardware.usb.UsbDevice)
+            else intent.getParcelableExtra(UsbManager.EXTRA_DEVICE) as? android.hardware.usb.UsbDevice
             val id = device?.deviceId ?: pendingUsbDeviceId
             if (granted && id != null) connectUsb(id)
             else setStatus("USB PERMISSION DENIED • Android did not grant access to the selected adapter.")
@@ -170,7 +171,7 @@ class MainActivity : Activity() {
                 next.connect(address)
                 session = next
                 setStatus("CONNECTED • Classic Bluetooth SPP; ECU protocol negotiated.")
-                setDetails("Classic Bluetooth SPP link verified. ECU-supported PIDs: ${next.runFullParameterTest().count { it.status.startsWith("VALID") }} valid response(s) on initial parameter probe.")
+                setDetails("Classic Bluetooth SPP link and ECU supported-PID bitmap verified. Run the full parameter test to query every PID the ECU advertises.")
             } catch (error: Exception) {
                 setStatus("CONNECTION FAILED • ${error.message}")
             }
@@ -306,21 +307,27 @@ class MainActivity : Activity() {
     private fun connectUsb(deviceId: Int) {
         setStatus("CONNECTING • USB serial ELM327 at 38400 baud…")
         worker.execute {
-            var transport: UsbElm327Transport? = null
-            try {
-                session?.close()
-                transport = UsbElm327Transport.open(this, deviceId, 38400)
-                val next = Elm327Session(this)
-                next.connectWithStreams(transport.input, transport.output) { transport.close() }
-                session = next
-                setStatus("CONNECTED • USB serial and ECU protocol verified at 38400 baud.")
-                val test = next.runFullParameterTest()
-                val probes = next.runFullDiagnosticTest()
-                setDetails(renderTestResults(test) + renderDiagnosticProbes(probes))
-            } catch (error: Exception) {
-                runCatching { transport?.close() }
-                setStatus("USB CONNECTION FAILED • ${error.message}. If this adapter uses 9600 baud, retry with the alternate baud setting.")
+            session?.close()
+            var lastError: Exception? = null
+            for (baud in listOf(38400, 9600, 115200, 19200, 57600, 10400)) {
+                var transport: UsbElm327Transport? = null
+                try {
+                    setStatus("CONNECTING • USB serial ELM327 at $baud baud…")
+                    transport = UsbElm327Transport.open(this, deviceId, baud)
+                    val next = Elm327Session(this)
+                    next.connectWithStreams(transport.input, transport.output) { transport.close() }
+                    session = next
+                    setStatus("CONNECTED • USB serial and ECU protocol verified at $baud baud.")
+                    val test = next.runFullParameterTest()
+                    val probes = next.runFullDiagnosticTest()
+                    setDetails("USB baud rate: $baud\\n" + renderTestResults(test) + renderDiagnosticProbes(probes))
+                    return@execute
+                } catch (error: Exception) {
+                    lastError = error
+                    runCatching { transport?.close() }
+                }
             }
+            setStatus("USB CONNECTION FAILED • Tried common ELM327 serial rates (38400, 9600, 115200, 19200, 57600, 10400). ${lastError?.message}")
         }
     }
 
