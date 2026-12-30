@@ -34,6 +34,8 @@ class Elm327ProtocolTest {
         assertEquals(1.0, Elm327Protocol.decodePid("41 42 03 E8", 0x42)!!.value, 0.0)
         assertEquals(60.0, Elm327Protocol.decodePid("41 3C 03 E8", 0x3C)!!.value, 0.0)
         assertEquals(50.19607843137255, Elm327Protocol.decodePid("41 52 80", 0x52)!!.value, 0.0001)
+        assertEquals(100.0, Elm327Protocol.decodePid("41 43 00 FF", 0x43)!!.value, 0.0)
+        assertEquals(100.0, Elm327Protocol.decodePid("41 50 0A", 0x50)!!.value, 0.0)
     }
 
     @Test
