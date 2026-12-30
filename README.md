@@ -31,7 +31,7 @@ Mode 04 stored/emissions-related DTC clearing is implemented as a separate, expl
 2. The ECU advertises vehicle speed and returns a valid reading at or below 0.5 km/h.
 3. A valid pre-clear stored-DTC response is received.
 
-The app then requires a positive Mode 04 ECU response and reads Mode 03 again to report remaining codes. If engine state, stationary state, pre-clear response or ECU acknowledgement cannot be verified, the operation is refused or reported as unconfirmed. Clearing codes can erase freeze-frame evidence and reset emissions-readiness monitors; it does not repair the underlying fault.
+The app then requires a positive Mode 04 ECU response and reads stored (Mode 03), pending (Mode 07), and permanent (Mode 0A) DTC classes again to report remaining codes. If engine state, stationary state, pre-clear response or ECU acknowledgement cannot be verified, the operation is refused or reported as unconfirmed. Clearing codes can erase freeze-frame evidence and reset emissions-readiness monitors; it does not repair the underlying fault. Permanent DTCs may remain until the ECU independently verifies the repair.
 
 ## Command and safety boundary
 
