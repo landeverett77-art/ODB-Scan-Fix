@@ -1,6 +1,6 @@
 # OBD Android Scanner
 
-Canonical project for app 5 in the seven-app portfolio. The historical repository name uses `ODB`; the product scope is OBD-II Android diagnostics.
+Canonical project for app 5 in the eight-app portfolio. The historical repository name uses `ODB`; the product scope is OBD-II Android diagnostics.
 
 ## Target
 
