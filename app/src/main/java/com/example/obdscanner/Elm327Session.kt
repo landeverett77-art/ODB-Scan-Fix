@@ -17,12 +17,26 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Classic Bluetooth SPP ELM327 session. Call connect/readSnapshot/close from a worker thread.
- * Only Mode 01 read-only PIDs and Mode 03 read-only DTC retrieval are issued.
- * This class never sends Mode 04 (clear DTCs), actuator tests, coding, or write commands.
+ * Classic Bluetooth SPP ELM327 session. Call all I/O methods from a worker thread.
+ * Supports a strict allowlist of standard read-only diagnostics and an explicitly confirmed
+ * Mode 04 DTC clear. No arbitrary raw command entry, actuator tests, ECU coding or controls.
  */
 class Elm327Session(context: Context) : AutoCloseable {
     data class Metric(val value: Double, val unit: String)
+    enum class DiagnosticCommand(val request: String, val description: String) {
+        SUPPORTED_PIDS("0100", "Supported live data PIDs"),
+        READINESS("0101", "Monitor status and readiness"),
+        FUEL_SYSTEM("0103", "Fuel system status"),
+        ENGINE_LOAD("0104", "Calculated engine load"),
+        COOLANT_TEMPERATURE("0105", "Coolant temperature"),
+        ENGINE_RPM("010C", "Engine speed"),
+        VEHICLE_SPEED("010D", "Vehicle speed"),
+        THROTTLE_POSITION("0111", "Throttle position"),
+        CONTROL_MODULE_VOLTAGE("0142", "Control module voltage"),
+        STORED_TROUBLE_CODES("03", "Stored diagnostic trouble codes")
+    }
+    data class CommandResult(val command: DiagnosticCommand, val response: String)
+    data class ClearResult(val cleared: Boolean, val message: String, val remainingCodes: List<String>)
     data class Snapshot(
         val adapterProtocol: String?,
         val supportedPids: Set<Int>,
@@ -127,6 +141,78 @@ class Elm327Session(context: Context) : AutoCloseable {
             unavailable += "Diagnostic trouble codes • no valid Mode 03 response"
         }
         return Snapshot(protocolName, supported, rpm, speed, coolant, throttle, voltage, dtcs, unavailable)
+    }
+
+    /**
+     * Execute only an enumerated SAE J1979 read-only request.
+     * The caller cannot supply arbitrary ECU/AT command strings.
+     */
+    @Synchronized
+    fun executeDiagnostic(command: DiagnosticCommand): CommandResult {
+        checkWorkerThread()
+        ensureConnected()
+        val response = exchange(command.request, if (command.request == "03") 5_000 else 3_000)
+        if (response.isBlank() || response.contains("NO DATA", ignoreCase = true)) {
+            throw IOException("ECU returned no data for ${command.description}.")
+        }
+        val negative = Elm327Protocol.negativeResponseCode(
+            response,
+            if (command.request.startsWith("01")) 0x01 else 0x03
+        )
+        if (negative != null) {
+            throw IOException("ECU rejected ${command.description} (negative response 0x${negative.toString(16).uppercase()}).")
+        }
+        return CommandResult(command, response)
+    }
+
+    /**
+     * Clear stored emission-related DTCs using service 04.
+     * Requires explicit UI confirmation and a live RPM response indicating engine stopped.
+     * Clearing can erase freeze-frame evidence and reset readiness monitors.
+     */
+    @Synchronized
+    fun clearTroubleCodes(confirmedByUser: Boolean): ClearResult {
+        checkWorkerThread()
+        ensureConnected()
+        if (!confirmedByUser) {
+            throw SecurityException("Explicit user confirmation is required before clearing diagnostic codes.")
+        }
+        if (0x0C !in supported) {
+            throw IOException("Cannot verify engine-off state: ECU does not report engine RPM PID 0C. Clear operation refused.")
+        }
+        val rpmResponse = exchange("010C")
+        val rpm = Elm327Protocol.decodePid(rpmResponse, 0x0C)?.value
+            ?: throw IOException("Cannot verify engine-off state from a valid RPM response. Clear operation refused.")
+        if (rpm > 50.0) {
+            throw IOException("Engine speed is ${rpm.toInt()} RPM. Stop the engine and retry with ignition on; no clear command was sent.")
+        }
+
+        val before = exchange("03", 5_000)
+        if (!before.trim().uppercase(Locale.ROOT).startsWith("43")) {
+            throw IOException("ECU did not provide a valid pre-clear DTC response. Clear operation refused.")
+        }
+        val clearResponse = exchange("04", 8_000)
+        if (!Elm327Protocol.isClearCodesAccepted(clearResponse)) {
+            val nrc = Elm327Protocol.negativeResponseCode(clearResponse, 0x04)
+            val detail = nrc?.let { " Negative response 0x${it.toString(16).uppercase()}." } ?: ""
+            throw IOException("ECU did not confirm DTC clearing.$detail Response: ${clearResponse.take(100)}")
+        }
+        val after = exchange("03", 5_000)
+        if (!after.trim().uppercase(Locale.ROOT).startsWith("43")) {
+            return ClearResult(
+                cleared = true,
+                message = "ECU accepted the clear request, but post-clear DTC status could not be verified.",
+                remainingCodes = emptyList()
+            )
+        }
+        val remaining = Elm327Protocol.decodeTroubleCodes(after)
+        return ClearResult(
+            cleared = true,
+            message = if (remaining.isEmpty())
+                "ECU accepted the clear request; no stored Mode 03 codes were returned. Readiness monitors may need drive cycles."
+            else "ECU accepted the clear request, but codes remain or were immediately reported again.",
+            remainingCodes = remaining
+        )
     }
 
     private fun requireOk(command: String, timeoutMs: Long = 2_500): String {
