@@ -1,5 +1,7 @@
 package com.example.obdscanner
 import android.app.Activity
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import android.content.Context
 import android.content.pm.PackageManager
@@ -18,9 +20,12 @@ class MainActivity : Activity() {
   val btFeature=pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)
   val btManager=getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
   val adapter=btManager?.adapter
+  val btPermissionMissing=Build.VERSION.SDK_INT>=31 &&
+   checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED
   val btStatus=when {
    !btFeature -> "UNAVAILABLE • no Bluetooth hardware"
    adapter==null -> "UNAVAILABLE • Bluetooth adapter not exposed"
+   btPermissionMissing -> "PERMISSION REQUIRED • grant Bluetooth connect permission to check radio state"
    !adapter.isEnabled -> "NOT CONNECTED • Bluetooth is disabled"
    else -> "Available • no paired/connected OBD adapter verified"
   }
