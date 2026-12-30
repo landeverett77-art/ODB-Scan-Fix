@@ -24,3 +24,18 @@ Read-only diagnostics should be the default. Do not transmit ECU coding, actuato
 
 ## Adapter capability and connection reporting
 The app checks optional Bluetooth and USB-host hardware support. It distinguishes unsupported Bluetooth, disabled Bluetooth, missing USB-host/OTG capability, and no attached USB device. An attached USB device is not assumed to be an OBD adapter: live vehicle readings remain unavailable until a compatible ELM327 adapter is identified, connected, and protocol negotiation succeeds.
+
+
+## Read-only ELM327 diagnostic engine
+
+The Android foundation now includes a Classic Bluetooth RFCOMM/SPP ELM327 session layer:
+
+- Uses only already-paired Bluetooth devices; discovery is deliberately not started automatically.
+- Requires Android 12+ `BLUETOOTH_CONNECT` at runtime and checks bonded-device state before opening the RFCOMM SPP service.
+- Performs adapter setup (reset, echo/line-feed/space/header configuration and automatic protocol selection), then verifies the ECU's supported Mode 01 PID bitmap.
+- Reads supported engine RPM, road speed, coolant temperature and throttle position, plus adapter supply voltage and Mode 03 diagnostic trouble codes.
+- Decodes standard PID scaling and DTC nibbles in a pure Kotlin protocol component with unit tests.
+- Runs connection and command I/O off the main thread, serializes commands, applies response-size and timeout limits, and closes streams/socket on initialization failure.
+- Read-only scope: no Mode 04 DTC clearing, ECU coding, actuator tests, or control commands.
+
+Transport scope is explicit: this implementation supports paired **Classic Bluetooth SPP** ELM327 adapters. BLE-only ELM327 adapters and USB serial adapters are not yet connected to this diagnostic session; an attached USB device is not treated as a working adapter. Vehicle/ECU support varies by make, model, year, and protocol, and unsupported PIDs are reported rather than fabricated.
