@@ -32,7 +32,7 @@ class MainActivity : Activity() {
     private lateinit var details: TextView
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private var session: Elm327Session? = null
+    @Volatile private var session: Elm327Session? = null
     private var bleScannerCallback: ScanCallback? = null
     private val bleResults = linkedMapOf<String, String>()
     private var pendingUsbDeviceId: Int? = null
