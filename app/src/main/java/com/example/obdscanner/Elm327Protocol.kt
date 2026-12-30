@@ -41,7 +41,6 @@ object Elm327Protocol {
             0x23 -> if (bytes.size >= 4) PidValue(word * 10.0, "kPa") else null
             0x2C, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x52, 0x5B ->
                 PidValue(a * 100.0 / 255.0, "%")
-            0x33 -> PidValue(a.toDouble(), "kPa")
             0x3C, 0x3D, 0x3E, 0x3F -> if (bytes.size >= 4) PidValue(word / 10.0 - 40.0, "°C") else null
             0x42 -> if (bytes.size >= 4) PidValue(word / 1000.0, "V") else null
             0x43 -> if (bytes.size >= 4) PidValue(word * 100.0 / 65535.0, "%") else null
