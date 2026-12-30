@@ -167,6 +167,7 @@ class MainActivity : Activity() {
         worker.execute {
             try {
                 session?.close()
+                session = null
                 val next = Elm327Session(this)
                 next.connect(address)
                 session = next
@@ -248,6 +249,7 @@ class MainActivity : Activity() {
             var transport: BleElm327Transport? = null
             try {
                 session?.close()
+                session = null
                 val opened = BleElm327Transport.connect(this, address)
                 transport = opened
                 val next = Elm327Session(this)
@@ -312,6 +314,7 @@ class MainActivity : Activity() {
         setStatus("CONNECTING • USB serial ELM327 at 38400 baud…")
         worker.execute {
             session?.close()
+            session = null
             var lastError: Exception? = null
             for (baud in listOf(38400, 9600, 115200, 19200, 57600, 10400)) {
                 var transport: UsbElm327Transport? = null
