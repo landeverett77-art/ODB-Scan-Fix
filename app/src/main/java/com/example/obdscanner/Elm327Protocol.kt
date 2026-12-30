@@ -22,26 +22,43 @@ object Elm327Protocol {
         if (bytes.size < 3 || bytes[0] != 0x41 || bytes[1] != pid) return null
         val a = bytes[2]
         val b = bytes.getOrNull(3) ?: 0
+        val c = bytes.getOrNull(4) ?: 0
+        val d = bytes.getOrNull(5) ?: 0
+        val word = (a shl 8) or b
         return when (pid) {
-            0x04 -> PidValue(a * 100.0 / 255.0, "%")
-            0x05 -> PidValue((a - 40).toDouble(), "°C")
-            0x0C -> if (bytes.size >= 4) PidValue(((a shl 8) or b) / 4.0, "RPM") else null
+            0x04, 0x11, 0x2F -> PidValue(a * 100.0 / 255.0, "%")
+            0x05, 0x0F, 0x46 -> PidValue((a - 40).toDouble(), "°C")
+            0x06, 0x07, 0x08, 0x09 -> PidValue((a - 128) * 100.0 / 128.0, "%")
+            0x0A, 0x0B -> PidValue(a.toDouble(), "kPa")
+            0x0C -> if (bytes.size >= 4) PidValue(word / 4.0, "RPM") else null
             0x0D -> PidValue(a.toDouble(), "km/h")
-            0x11 -> PidValue(a * 100.0 / 255.0, "%")
-            0x42 -> if (bytes.size >= 4) PidValue(((a shl 8) or b) / 1000.0, "V") else null
+            0x0E -> PidValue(a / 2.0 - 64.0, "°")
+            0x10 -> if (bytes.size >= 4) PidValue(word / 100.0, "g/s") else null
+            0x1F -> if (bytes.size >= 4) PidValue(word.toDouble(), "s") else null
+            0x21 -> if (bytes.size >= 4) PidValue(word.toDouble(), "km") else null
+            0x22, 0x23 -> if (bytes.size >= 4) PidValue(word / 200.0, "kPa") else null
+            0x2C -> PidValue(a * 100.0 / 255.0, "%")
+            0x42 -> if (bytes.size >= 4) PidValue(word / 1000.0, "V") else null
+            0x43 -> if (bytes.size >= 4) PidValue(word * 100.0 / 65535.0, "%") else null
+            0x44 -> if (bytes.size >= 4) PidValue(word / 32768.0, "ratio") else null
+            0x45 -> PidValue(a * 100.0 / 255.0, "%")
+            0x5C -> PidValue((a - 40).toDouble(), "°C")
+            0x5E -> if (bytes.size >= 4) PidValue(word * 0.05, "L/h") else null
+            0x5F -> PidValue(a.toDouble(), "%")
             else -> null
         }
     }
 
-    fun supportedPids(response: String): Set<Int> {
+    fun supportedPids(response: String, basePid: Int = 0x00): Set<Int> {
         val hex = compactHex(response)
-        if (!hex.startsWith("4100") || hex.length < 12 || hex.length % 2 != 0) return emptySet()
+        val expectedPrefix = "41" + basePid.toString(16).uppercase().padStart(2, '0')
+        if (!hex.startsWith(expectedPrefix) || hex.length < 12 || hex.length % 2 != 0) return emptySet()
         val bytes = hex.chunked(2).drop(2).take(4).mapNotNull { it.toIntOrNull(16) }
         if (bytes.size != 4) return emptySet()
         return buildSet {
             bytes.forEachIndexed { byteIndex, value ->
                 for (bit in 0..7) {
-                    if (value and (1 shl (7 - bit)) != 0) add(byteIndex * 8 + bit + 1)
+                    if (value and (1 shl (7 - bit)) != 0) add(basePid + byteIndex * 8 + bit + 1)
                 }
             }
         }
