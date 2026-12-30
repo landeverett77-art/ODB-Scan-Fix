@@ -235,7 +235,7 @@ class BleElm327Transport private constructor(
                     val target = result.get() ?: return
                     if (Build.VERSION.SDK_INT < 33) {
                         runCatching { target.accept(characteristic.value ?: byteArrayOf()) }
-                            .onFailure { failure.set(it.message) }
+                            .onFailure { target.fail(it.message ?: "BLE notification receive failed.") }
                     }
                 }
 
@@ -245,7 +245,7 @@ class BleElm327Transport private constructor(
                     value: ByteArray
                 ) {
                     val target = result.get() ?: return
-                    runCatching { target.accept(value) }.onFailure { failure.set(it.message) }
+                    runCatching { target.accept(value) }.onFailure { target.fail(it.message ?: "BLE notification receive failed.") }
                 }
 
                 override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
