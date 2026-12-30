@@ -320,7 +320,7 @@ class MainActivity : Activity() {
                     setStatus("CONNECTED • USB serial and ECU protocol verified at $baud baud.")
                     val test = next.runFullParameterTest()
                     val probes = next.runFullDiagnosticTest()
-                    setDetails("USB baud rate: $baud\\n" + renderTestResults(test) + renderDiagnosticProbes(probes))
+                    setDetails("USB baud rate: $baud\n" + renderTestResults(test) + renderDiagnosticProbes(probes))
                     return@execute
                 } catch (error: Exception) {
                     lastError = error
@@ -363,10 +363,10 @@ class MainActivity : Activity() {
     }
 
     private fun renderDiagnosticProbes(probes: List<Elm327Session.DiagnosticProbeResult>): String =
-        "\\n\\nADDITIONAL READ-ONLY DIAGNOSTIC SERVICES\\n" +
-            probes.joinToString("\\n") { probe ->
+        "\n\nADDITIONAL READ-ONLY DIAGNOSTIC SERVICES\n" +
+            probes.joinToString("\n") { probe ->
                 "${probe.label} • ${probe.status}" +
-                    (probe.response?.takeIf { it.isNotBlank() }?.let { "\\n  ${it.take(180)}" } ?: "")
+                    (probe.response?.takeIf { it.isNotBlank() }?.let { "\n  ${it.take(180)}" } ?: "")
             }
 
     private fun readSnapshot() {
@@ -426,12 +426,12 @@ class MainActivity : Activity() {
             .show()
     }
 
+    @Suppress("DEPRECATION")
     private fun registerUsbPermissionReceiver() {
         val filter = IntentFilter(ACTION_USB_PERMISSION)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(usbPermissionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
-            @Suppress("DEPRECATION")
             registerReceiver(usbPermissionReceiver, filter)
         }
         usbReceiverRegistered = true
