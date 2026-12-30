@@ -109,8 +109,8 @@ class UsbElm327Transport private constructor(
             try {
                 port.open(connection)
                 port.setParameters(baudRate, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
-                port.dtr = true
-                port.rts = true
+                runCatching { port.setDTR(true) }
+                runCatching { port.setRTS(true) }
                 return UsbElm327Transport(port, connection)
             } catch (error: Exception) {
                 runCatching { port.close() }
