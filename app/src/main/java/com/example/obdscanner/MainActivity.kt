@@ -250,7 +250,8 @@ class MainActivity : Activity() {
                 session = next
                 setStatus("CONNECTED • BLE UART and ECU protocol verified.")
                 val test = next.runFullParameterTest()
-                setDetails(renderTestResults(test))
+                val probes = next.runFullDiagnosticTest()
+                setDetails(renderTestResults(test) + renderDiagnosticProbes(probes))
             } catch (error: Exception) {
                 runCatching { transport?.close() }
                 setStatus("BLE CONNECTION FAILED • ${error.message}")
@@ -313,7 +314,9 @@ class MainActivity : Activity() {
                 next.connectWithStreams(transport.input, transport.output) { transport.close() }
                 session = next
                 setStatus("CONNECTED • USB serial and ECU protocol verified at 38400 baud.")
-                setDetails(renderTestResults(next.runFullParameterTest()))
+                val test = next.runFullParameterTest()
+                val probes = next.runFullDiagnosticTest()
+                setDetails(renderTestResults(test) + renderDiagnosticProbes(probes))
             } catch (error: Exception) {
                 runCatching { transport?.close() }
                 setStatus("USB CONNECTION FAILED • ${error.message}. If this adapter uses 9600 baud, retry with the alternate baud setting.")
@@ -331,10 +334,11 @@ class MainActivity : Activity() {
         worker.execute {
             try {
                 val results = active.runFullParameterTest()
+                val probes = active.runFullDiagnosticTest()
                 val valid = results.count { it.status.startsWith("VALID") }
                 val failed = results.size - valid
-                setDetails(renderTestResults(results))
-                setStatus("PARAMETER TEST COMPLETE • $valid valid response(s), $failed unavailable/unsupported response(s), ${results.size} advertised PID(s) tested.")
+                setDetails(renderTestResults(results) + renderDiagnosticProbes(probes))
+                setStatus("PARAMETER TEST COMPLETE • $valid valid PID response(s), $failed unavailable/unsupported response(s), ${results.size} advertised PIDs plus ${probes.size} diagnostic probes tested.")
             } catch (error: Exception) {
                 setStatus("PARAMETER TEST FAILED • ${error.message}")
             }
@@ -350,6 +354,13 @@ class MainActivity : Activity() {
                 (if (result.rawResponse.isNullOrBlank()) "" else "\n  ${result.rawResponse.take(100)}")
         }
     }
+
+    private fun renderDiagnosticProbes(probes: List<Elm327Session.DiagnosticProbeResult>): String =
+        "\\n\\nADDITIONAL READ-ONLY DIAGNOSTIC SERVICES\\n" +
+            probes.joinToString("\\n") { probe ->
+                "${probe.label} • ${probe.status}" +
+                    (probe.response?.takeIf { it.isNotBlank() }?.let { "\\n  ${it.take(180)}" } ?: "")
+            }
 
     private fun readSnapshot() {
         val active = session
