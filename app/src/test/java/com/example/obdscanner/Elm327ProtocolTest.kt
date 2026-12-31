@@ -9,7 +9,8 @@ class Elm327ProtocolTest {
     fun decodesStandardLivePids() {
         assertEquals(1726.0, Elm327Protocol.decodePid("41 0C 1A F8", 0x0C)!!.value, 0.0)
         assertEquals(40.0, Elm327Protocol.decodePid("410D28", 0x0D)!!.value, 0.0)
-        assertEquals(43.0, Elm327Protocol.decodePid("41057B", 0x05)!!.value, 0.0)
+        // PID 05 uses A - 40; 0x53 (83) therefore represents 43 °C.
+        assertEquals(43.0, Elm327Protocol.decodePid("410553", 0x05)!!.value, 0.0)
     }
 
     @Test
